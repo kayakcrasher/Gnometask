@@ -39,6 +39,7 @@ import { YardLife } from "./yard-life";
 import { PLACE_ANCHORS } from "@/lib/game/data/layout";
 import { GnomeRig } from "./gnome-rig";
 import { IslandAnimals } from "./animals";
+import { MushroomRing3, MUSHROOM_RING } from "./mushroom-ring";
 import { EastHills, Fights3, Landing3, LootFlash3, Npcs3, Rocks3, Towers3, Trees3 } from "./world-life";
 import { CivicLife } from "./civic-life";
 import { SEA_LEVEL } from "@/lib/game/data/water";
@@ -46,6 +47,7 @@ import { CountryRoads, SupplyRunners } from "./roads";
 import { Kenney } from "./kenney";
 import { MOUNT_NOBLE, NOBLE_PLATEAU, groundY, nearestPlace, onDesert, onGrass, onIsland, to3 } from "@/lib/game/world3";
 import { useGame } from "@/lib/game/store";
+import { useShallow } from "zustand/react/shallow";
 import { NPCS } from "@/lib/game/world";
 import { TREE_SPOTS } from "@/lib/game/data/trees";
 import { heartLine } from "@/lib/game/data/folk";
@@ -124,7 +126,9 @@ function SceneBody({
   camRef: { current: Cam };
   onWalk: (x: number, y: number) => void;
 }) {
-  const save = useGame();
+  // Pick only what the scene draws: subscribing to the whole store re-rendered the
+  // entire 3D world on every clock tick (and every frame while sailing).
+  const save = useGame(useShallow((s) => ({ combat: s.combat, afloat: s.afloat, equipment: s.equipment, naval: s.naval, transport: s.transport, chicken: s.chicken, townHallLevel: s.townHallLevel, landing: s.landing, hat: s.hat, woodsGreeted: s.woodsGreeted, shipLife: s.shipLife, settlers: s.settlers, ports: s.ports, placed: s.placed, lifeDragon: s.lifeDragon, houseUpgrades: s.houseUpgrades, daysPlayed: s.daysPlayed, city: s.city })));
   const livePos=useRef(pos);livePos.current=pos;
   const striking = Boolean(save.combat?.striking);
   const fighting = save.combat && !save.combat.retreating && save.combat.phase !== "won" && save.combat.phase !== "lost";
@@ -380,6 +384,19 @@ function SceneBody({
           })
         }
       />
+        <MushroomRing3
+          onOpen={() =>
+            interact(MUSHROOM_RING.x, MUSHROOM_RING.y, {
+              kind: "quest",
+              hotspotId: "mushrooms",
+              title: "Mushroom ring",
+              blurb: save.woodsGreeted
+                ? "They've been greeted. They glow a little."
+                : "The mushrooms like to be greeted. Tap Say hello.",
+              place: "woods",
+            })
+          }
+        />
       </NearbyRegion>
       <Kenney name="log_large" position={to3(70, 250, 0.08)} scale={1.0} />
       {save.afloat ? (
@@ -505,6 +522,7 @@ export function IslandCanvas({
   useEffect(() => {
     const probe = {
       getYaw: () => camRef.current.yaw,
+      getDist: () => camRef.current.dist,
       getSpeed: () => speedRef.current,
       setKeys: (_codes: string[]) => {
         /* point-and-click only — no keyboard walk */
@@ -518,7 +536,34 @@ export function IslandCanvas({
     if (el) el.style.transform = `rotate(${(camRef.current.yaw * 180) / Math.PI}deg)`;
   };
 
+  // Two-finger pinch zooms (touch screens had only the +/− buttons, and a second
+  // finger used to restart the rotate drag, making the camera jump).
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ gap: number; dist: number } | null>(null);
+  useEffect(() => {
+    const release = (e: PointerEvent) => {
+      pointers.current.delete(e.pointerId);
+      if (pointers.current.size < 2) pinch.current = null;
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, []);
+  const fingerGap = () => {
+    const [a, b] = [...pointers.current.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
   const onPointerDown = (e: ReactPointerEvent) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size >= 2) {
+      pinch.current = { gap: Math.max(1, fingerGap()), dist: camRef.current.dist };
+      drag.current = null;
+      dragged.current = true;
+      return;
+    }
     const touch = e.pointerType === "touch";
     if (e.button === 1 || e.button === 2 || touch) {
       drag.current = {
@@ -541,6 +586,12 @@ export function IslandCanvas({
     }
   };
   const onPointerMove = (e: ReactPointerEvent) => {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pointers.current.size >= 2) {
+      const gap = fingerGap();
+      if (gap > 0) camRef.current.dist = Math.min(38, Math.max(8, pinch.current.dist * (pinch.current.gap / gap)));
+      return;
+    }
     if (!drag.current) return;
     const dx = e.clientX - drag.current.x;
     const dy = e.clientY - drag.current.y;
@@ -552,7 +603,10 @@ export function IslandCanvas({
     camRef.current.pitch = Math.min(1.2, Math.max(0.45, drag.current.pitch + dy * 0.004));
     syncCompass();
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: ReactPointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    // Lifting one finger of a pinch must not turn the other into a rotate drag.
     drag.current = null;
   };
 
@@ -583,6 +637,7 @@ export function IslandCanvas({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerLeave={onPointerUp}
+      onPointerCancel={onPointerUp}
       onContextMenu={(e) => e.preventDefault()}
       onWheel={(e) => {
         e.preventDefault();

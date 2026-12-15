@@ -53,6 +53,11 @@ export const WORLD_PACK: { id: string; enemy: PackEnemy; x: number; y: number; p
   { id: "pack-cobble", enemy: "cobble", x: 2280, y: 180, place: "ruins" },
   { id: "pack-cobble-b", enemy: "cobble", x: 2500, y: 320, place: "ruins" },
   { id: "pack-crab", enemy: "crab", x: 80, y: 860, place: "dock" },
+  // Beginner creatures around Thimblehaven, where new players now live. Every
+  // other pack is far south, and the nearest of those are the toughest.
+  { id: "pack-north-rat", enemy: "rat", x: 2080, y: -3380, place: "wildlands" },
+  { id: "pack-north-crab", enemy: "crab", x: 1990, y: -3260, place: "dock" },
+  { id: "pack-north-sprite", enemy: "sprite", x: 2600, y: -2860, place: "wildlands" },
 ];
 
 export const EMPTY_LOTS: { id: string; x: number; y: number }[] = CAPITOL_LOTS;

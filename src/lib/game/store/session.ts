@@ -219,10 +219,11 @@ export function sessionSlice(set: StoreSet, get: StoreGet): Pick<
       if(homeVisit)scheduleWrite(get);
     },
     leaveInterior: () => set({ interior: null,visitingNeighbour:null }),
-    setGnomePos: (x: number, y: number) => {
+    setGnomePos: (x: number, y: number, quiet?: boolean) => {
       const s=get();
       set({ gnomeX: x, gnomeY: y, townProgress:(!s.atHome&&!s.interior&&!s.abroad&&!s.combat)?recordNoticeVisits(s,x,y):s.townProgress });
-      scheduleWrite(get);
+      // Mid-walk updates skip the save; the walk saves once it arrives or stops.
+      if(!quiet)scheduleWrite(get);
     },
     setFollowWalk: (on: boolean) => set({ followWalk: on }),
     speak: (text: string, bounce?: boolean) =>

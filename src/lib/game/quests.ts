@@ -31,5 +31,7 @@ export function pickStartingQuests() {
     { id: "pappy-expand", stage: "active" as const },
     { id: "pappy-landing", stage: "active" as const },
     { id: "lost-chicken", stage: "active" as const },
+    { id: "pie-run", stage: "active" as const },
+    { id: "mushroom-hello", stage: "active" as const },
   ];
 }

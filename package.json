@@ -46,6 +46,7 @@
     "check:ship-supplies": "node scripts/check-ship-supplies.mjs",
     "test:supply-browser": "node scripts/test-supply-browser.mjs",
     "check:harbour-fixes": "node scripts/check-harbour-fixes.mjs",
+    "check:bug-sweep": "node scripts/check-bug-sweep.mjs",
     "test:world-browser": "node scripts/test-world-browser.mjs"
   },
   "dependencies": {

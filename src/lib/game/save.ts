@@ -574,12 +574,47 @@ export function applyDailyRollover(save: GameSave): GameSave {
     return { ...rolled, coins: rolled.coins + grown.wage + dividend.pay,economy:dividend.economy, settlers: grown.settlers, placed: grown.placed, civic };
 }
 
+/** Copy of the last save that loaded cleanly (refreshed each launch). */
+export const BACKUP_KEY = `${SAVE_KEY}:previous`;
+/** An unreadable save is parked here instead of being overwritten by a fresh game. */
+export const RESCUE_KEY = `${SAVE_KEY}:unreadable`;
+
+function readStored(key: string): GameSave | null {
+  const raw = window.localStorage.getItem(key);
+  if (!raw) return null;
+  return migrate(JSON.parse(raw) as unknown);
+}
+
 export function loadSave(): GameSave {
   if (typeof window === "undefined") return defaultSave();
+  let raw: string | null = null;
   try {
-    const raw = window.localStorage.getItem(SAVE_KEY);
-    if (!raw) return defaultSave();
-    return migrate(JSON.parse(raw) as unknown);
+    raw = window.localStorage.getItem(SAVE_KEY);
+  } catch {
+    return defaultSave();
+  }
+  if (raw) {
+    try {
+      const save = migrate(JSON.parse(raw) as unknown);
+      try {
+        window.localStorage.setItem(BACKUP_KEY, raw);
+      } catch {
+        /* no room for a backup; the main save still loads */
+      }
+      return save;
+    } catch (error) {
+      // Never let one bad field wipe a player's progress: keep the original
+      // text for recovery and fall back to the last good copy.
+      console.error("Hollow Watch could not read the save; using the backup.", error);
+      try {
+        if (!window.localStorage.getItem(RESCUE_KEY)) window.localStorage.setItem(RESCUE_KEY, raw);
+      } catch {
+        /* quota */
+      }
+    }
+  }
+  try {
+    return readStored(BACKUP_KEY) ?? defaultSave();
   } catch {
     return defaultSave();
   }
@@ -587,9 +622,17 @@ export function loadSave(): GameSave {
 
 export function writeSave(save: GameSave) {
   if (typeof window === "undefined") return;
+  const text = JSON.stringify(save);
   try {
-    window.localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    window.localStorage.setItem(SAVE_KEY, text);
   } catch {
-    /* quota */
+    // Storage full: drop the spare copies and retry so progress keeps saving.
+    try {
+      window.localStorage.removeItem(BACKUP_KEY);
+      window.localStorage.removeItem(RESCUE_KEY);
+      window.localStorage.setItem(SAVE_KEY, text);
+    } catch (error) {
+      console.error("Hollow Watch could not save progress.", error);
+    }
   }
 }

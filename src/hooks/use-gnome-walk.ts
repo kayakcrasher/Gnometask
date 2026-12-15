@@ -126,7 +126,10 @@ export function useGnomeWalk(followRef: MutableRefObject<SeaPoint>) {
               return;
             }
           }
-          if(state.combat?.retreating&&now-combatPositionAt.current>100){combatPositionAt.current=now;state.setGnomePos(next.x,next.y);}
+          // Publish the walking position a few times a second (boats already do via
+          // sailStep). Enemy attack buttons, animals, notice visits and nearby homes
+          // all read the stored position, and used to lag at the start of the walk.
+          if(!sea&&now-combatPositionAt.current>(state.combat?.retreating?100:200)){combatPositionAt.current=now;state.setGnomePos(next.x,next.y,!state.combat);}
           posRef.current = next;
           setPos(next);
           followRef.current = next;
@@ -183,7 +186,7 @@ export function useGnomeWalk(followRef: MutableRefObject<SeaPoint>) {
     return()=>{window.removeEventListener("hollow-watch:anchor",anchor);window.removeEventListener("hollow-watch:rudder",nudge);};
   },[stop,walkTo]);
   useEffect(()=>{
-    const handle=(event:Event)=>{const p=(event as CustomEvent<{x:number;y:number}>).detail;if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))walkTo(p.x,p.y);};
+    const handle=(event:Event)=>{const p=(event as CustomEvent<{x:number;y:number;board?:string}>).detail;if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))walkTo(p.x,p.y,p.board?()=>useGame.getState().sailTo("haven",p.board):undefined);};
     window.addEventListener("hollow-watch:notice-walk",handle);
     return()=>window.removeEventListener("hollow-watch:notice-walk",handle);
   },[walkTo]);

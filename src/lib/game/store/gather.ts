@@ -138,7 +138,7 @@ export function gatherSlice(
     sailTo: (dest, boatId) => {
       const s = get();
       if (!s.named || s.atHome || s.interior || s.abroad || s.combat || s.fishing || s.bank.pending || s.transport.ride || s.naval.battle || s.naval.rescue || s.naval.boarding) return;
-      const harbours=[PUBLIC_PORT,NORTH_LANDING,...supplyPorts(s.thimble),...oceanLandings(s.gnomeX,s.gnomeY),...s.ports.docks.map(d=>portSite(d.site)!)];
+      const harbours=boardingHarbours(s);
       if (dest === "dock") {
         if (!s.afloat) {
           set({ speech: "You are already ashore.", popup: null });
@@ -164,9 +164,9 @@ export function gatherSlice(
         set({ speech: "Return to the harbour before changing boats.", popup: null });
         return;
       }
-      const boarding=[...harbours].sort((a,b)=>Math.hypot(s.gnomeX-a.x,s.gnomeY-a.y)-Math.hypot(s.gnomeX-b.x,s.gnomeY-b.y)).find(p=>Math.hypot(s.gnomeX-p.x,s.gnomeY-p.y)<=130);
+      const nearest=nearestBoardingHarbour(s),boarding=nearest&&Math.hypot(s.gnomeX-nearest.x,s.gnomeY-nearest.y)<=BOARDING_RANGE?nearest:null;
       if (!boarding) {
-        set({ speech: "Come to a public landing or your own wharf to board a boat." });
+        set({ speech: nearest?`Walk to ${nearest.name} to board a boat.`:"Come to a public landing or your own wharf to board a boat." });
         return;
       }
       const boat = boatById(boatId ?? "row");
@@ -473,4 +473,13 @@ export function gatherSlice(
       scheduleWrite(get);
     },
   };
+}
+
+/** Every landing or wharf the player can board from right now. */
+export function boardingHarbours(s: GameState) {
+  return [PUBLIC_PORT, NORTH_LANDING, ...supplyPorts(s.thimble), ...oceanLandings(s.gnomeX, s.gnomeY), ...s.ports.docks.map((d) => portSite(d.site)!)].filter(Boolean);
+}
+export const BOARDING_RANGE = 130;
+export function nearestBoardingHarbour(s: GameState) {
+  return [...boardingHarbours(s)].sort((a, b) => Math.hypot(s.gnomeX - a.x, s.gnomeY - a.y) - Math.hypot(s.gnomeX - b.x, s.gnomeY - b.y))[0] ?? null;
 }

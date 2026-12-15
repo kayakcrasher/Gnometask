@@ -175,6 +175,11 @@ export function seedQuests(s: Pick<GameSave, "quests" | "chicken" | "landing"> &
   if (!openingPeaceful(s) && !quests.some((q) => q.id === "pappy-landing")) {
     quests = [...quests, { id: "pappy-landing", stage: "active" }];
   }
+  // "A pie for Brine" and "Say hello to the mushrooms" were defined but never
+  // handed out, so they could not be started. Give them to every save once.
+  for (const id of ["pie-run", "mushroom-hello"]) {
+    if (!quests.some((q) => q.id === id)) quests = [...quests, { id, stage: "active" }];
+  }
   const needsChicken = quests.some((q) => q.id === "lost-chicken" && q.stage !== "done");
   const chicken = s.chicken ?? (needsChicken ? { x: 280, y: 780 } : null);
   const landingQ = quests.find((q) => q.id === "pappy-landing");

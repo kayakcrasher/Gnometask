@@ -11,6 +11,11 @@ export function clearLandSegment(a: LandPoint, b: LandPoint) {
   return true;
 }
 
+const GRID = 64;
+const HEURISTIC_WEIGHT = 1.5;
+const CELL_CACHE = new Map<string, boolean>();
+const EDGE_CACHE = new Map<string, boolean>();
+
 /** A* walking routes around lakes and coastal bays, simplified into long clear legs. */
 export function landRoute(
   start: LandPoint,
@@ -19,13 +24,21 @@ export function landRoute(
   if (!walkableLand(start.x, start.y) || !walkableLand(target.x, target.y))
     return null;
   if (clearLandSegment(start, target)) return [target];
-  const grid = 64;
+  const grid = GRID;
   const key = (x: number, y: number) => `${x},${y}`;
-  const water = new Map<string, boolean>();
   const allowed = (x: number, y: number) => {
     const id = key(x, y);
-    if (!water.has(id)) water.set(id, walkableLand(x * grid, y * grid));
-    return water.get(id)!;
+    let open = CELL_CACHE.get(id);
+    if (open === undefined) CELL_CACHE.set(id, (open = walkableLand(x * grid, y * grid)));
+    return open;
+  };
+  // Grid edges are re-tested on every tap; the geography is static, so remember them.
+  const edgeClear = (ax: number, ay: number, bx: number, by: number) => {
+    const id = ax < bx || (ax === bx && ay < by) ? `${ax},${ay},${bx},${by}` : `${bx},${by},${ax},${ay}`;
+    let clear = EDGE_CACHE.get(id);
+    if (clear === undefined)
+      EDGE_CACHE.set(id, (clear = clearLandSegment({ x: ax * grid, y: ay * grid }, { x: bx * grid, y: by * grid })));
+    return clear;
   };
   const anchor = (point: LandPoint) => {
     const candidates: LandPoint[] = [];
@@ -75,17 +88,19 @@ export function landRoute(
         points.push({ x: node.x * grid, y: node.y * grid });
       points.push(start);
       points.reverse();
+      // Straighten the grid path into long clear legs. Scan forward from each
+      // corner and give up a few cells after line of sight breaks; testing every
+      // later point from the far end was quadratic and froze phones on long walks.
       const route: LandPoint[] = [];
       let from = 0;
       while (from < points.length - 1) {
-        let next = points.length - 1;
-        while (
-          next > from + 1 &&
-          !clearLandSegment(points[from]!, points[next]!)
-        )
-          next--;
-        route.push(points[next]!);
-        from = next;
+        let best = from + 1;
+        for (let k = from + 2; k < points.length; k++) {
+          if (clearLandSegment(points[from]!, points[k]!)) best = k;
+          else if (k - best > 4) break;
+        }
+        route.push(points[best]!);
+        from = best;
       }
       return route;
     }
@@ -94,14 +109,7 @@ export function landRoute(
         if (!dx && !dy) continue;
         const x = current.x + dx,
           y = current.y + dy;
-        if (
-          !allowed(x, y) ||
-          !clearLandSegment(
-            { x: current.x * grid, y: current.y * grid },
-            { x: x * grid, y: y * grid },
-          )
-        )
-          continue;
+        if (!allowed(x, y) || !edgeClear(current.x, current.y, x, y)) continue;
         const cost = current.cost + Math.hypot(dx, dy);
         if (cost >= (costs.get(key(x, y)) ?? Infinity)) continue;
         costs.set(key(x, y), cost);
@@ -109,7 +117,9 @@ export function landRoute(
           x,
           y,
           cost,
-          score: cost + Math.hypot(last.x - x, last.y - y),
+          // Slightly greedy (weighted A*): far fewer cells explored around big
+          // lakes and bays; the route is straightened afterwards anyway.
+          score: cost + HEURISTIC_WEIGHT * Math.hypot(last.x - x, last.y - y),
           parent: current,
         });
       }

@@ -1,3 +1,4 @@
+import { BOARDING_RANGE, nearestBoardingHarbour } from "@/lib/game/store/gather";
 import { DockSlot } from "./hud-dock";
 import {ShipProvisionPanel} from './ship-provisions';
 import {provisionHold,stockOn,voyageProvisions} from '@/lib/game/ship-supplies';
@@ -47,6 +48,7 @@ export function MarineControls() {
     quote = dock
       ? shippingQuote(hull, dock.level, parts, economicClimate(s).factor)
       : null;
+  const dockNearest=nearestBoardingHarbour(s),dockHere=!!dockNearest&&Math.hypot(s.gnomeX-dockNearest.x,s.gnomeY-dockNearest.y)<=BOARDING_RANGE;
   const freightRoute=shippingRoute(origin,destination),freightSite=portSite(origin);
   const freightProvisions=freightRoute&&freightSite?voyageProvisions(hull,routeLength(freightRoute,freightSite.water)*2):0;
   return (
@@ -164,11 +166,17 @@ export function MarineControls() {
                       disabled={!!s.afloat || busy || level < boat.need}
                       className={`${btn} bg-pine text-parchment`}
                       onClick={() => {
+                        if (!dockHere && dockNearest) {
+                          // Too far to board: walk to the nearest landing and board there.
+                          setOpen(false);
+                          window.dispatchEvent(new CustomEvent("hollow-watch:notice-walk", { detail: { x: dockNearest.x, y: dockNearest.y, board: hull } }));
+                          return;
+                        }
                         s.sailTo("haven", hull);
                         if (useGame.getState().afloat) setOpen(false);
                       }}
                     >
-                      Board at nearby harbour
+                      {dockHere || !dockNearest ? "Board at nearby harbour" : `Walk to ${dockNearest.name} and board`}
                     </button>
                   )}
                   <p className="text-xs">
